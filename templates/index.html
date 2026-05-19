@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>⚡ ListingRadar — Real-Time Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.js"></script>
+<style>
+/* ══════════════════════════════════════════
+   DESIGN TOKENS & BASE
+══════════════════════════════════════════ */
+:root {
+  --bg:          #050810;
+  --bg2:         #0c1120;
+  --surface:     rgba(255,255,255,0.04);
+  --surface2:    rgba(255,255,255,0.07);
+  --border:      rgba(255,255,255,0.08);
+  --border2:     rgba(255,255,255,0.14);
+  --text:        #e8eaf6;
+  --text-dim:    #6b7280;
+  --accent:      #6ee7f7;
+  --accent2:     #a78bfa;
+  --accent3:     #f472b6;
+  --green:       #4ade80;
+  --red:         #f87171;
+  --yellow:      #fbbf24;
+
+  --mercari:     #FF6B6B;
+  --bunjang:     #4ECDC4;
+  --paypay:      #FFE66D;
+  --fril:        #A78BFA;
+  --yahoo:       #F97316;
+
+  --r:           14px;
+  --r2:          20px;
+  --shadow:      0 8px 32px rgba(0,0,0,.5);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ══════════════════════════════════════════
+   ANIMATED BACKGROUND GRID
+══════════════════════════════════════════ */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background-image:
+    linear-gradient(rgba(110,231,247,.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(110,231,247,.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  animation: gridScroll 30s linear infinite;
+  pointer-events: none;
+}
+body::after {
+  content: '';
+  position: fixed; inset: 0; z-index: 0;
+  background:
+    radial-gradient(ellipse 60% 50% at 20% 10%, rgba(110,231,247,.06) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 80% 90%, rgba(167,139,250,.06) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 40% at 50% 50%, rgba(244,114,182,.03) 0%, transparent 70%);
+  pointer-events: none;
+}
+@keyframes gridScroll { from { background-position: 0 0; } to { background-position: 40px 40px; } }
+
+/* ══════════════════════════════════════════
+   LAYOUT
+══════════════════════════════════════════ */
+.layout {
+  position: relative; z-index: 1;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 300px 1fr;
+  grid-template-areas:
+    "header header"
+    "sidebar main";
+  min-height: 100vh;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 0 20px 40px;
+  gap: 0 20px;
+}
+
+/* ══════════════════════════════════════════
+   HEADER
+══════════════════════════════════════════ */
+header {
+  grid-area: header;
+  padding: 28px 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 28px;
+}
+.logo {
+  display: flex; align-items: center; gap: 12px;
+}
+.logo-icon {
+  width: 44px; height: 44px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 0 24px rgba(110,231,247,.35);
+}
+.logo-text {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.6rem; font-weight: 800;
+  letter-spacing: -0.5px;
+  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.logo-sub {
+  font-size: .7rem; color: var(--text-dim);
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 2px; text-transform: uppercase;
+  margin-top: 2px;
+}
+
+/* live badge */
+.live-badge {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-radius: 100px;
+  padding: 8px 16px;
+  font-size: .78rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-dim);
+}
+.live-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: background .3s;
+}
+.live-dot.pulsing {
+  background: var(--green);
+  box-shadow: 0 0 10px var(--green);
+  animation: pulse 1.5s infinite;
+}
+@keyframes pulse {
+  0%,100% { box-shadow: 0 0 6px var(--green); }
+  50%      { box-shadow: 0 0 18px var(--green); }
+}
+
+/* ══════════════════════════════════════════
+   SIDEBAR
+══════════════════════════════════════════ */
+aside {
+  grid-area: sidebar;
+  display: flex; flex-direction: column; gap: 16px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  padding: 20px;
+  backdrop-filter: blur(16px);
+}
+.card-title {
+  font-family: 'Syne', sans-serif;
+  font-size: .75rem; font-weight: 700;
+  letter-spacing: 2px; text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 16px;
+  display: flex; align-items: center; gap: 8px;
+}
+.card-title i { font-size: .65rem; }
+
+/* ── Control Panel ── */
+.keyword-input {
+  width: 100%;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: var(--r);
+  padding: 10px 14px;
+  color: var(--text);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .82rem;
+  outline: none;
+  transition: border-color .2s;
+  resize: vertical; min-height: 72px;
+}
+.keyword-input:focus { border-color: var(--accent); }
+
+.interval-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 12px;
+}
+.interval-label {
+  font-size: .75rem; color: var(--text-dim);
+  white-space: nowrap;
+}
+input[type=range] {
+  flex: 1;
+  -webkit-appearance: none;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border2);
+  outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 8px rgba(110,231,247,.5);
+}
+.interval-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .78rem; color: var(--accent);
+  min-width: 32px; text-align: right;
+}
+
+.btn-row { display: flex; gap: 10px; margin-top: 16px; }
+.btn {
+  flex: 1; padding: 11px 0;
+  border: none; border-radius: var(--r);
+  font-family: 'Syne', sans-serif;
+  font-size: .85rem; font-weight: 700;
+  cursor: pointer;
+  transition: all .2s;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.btn-start {
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  color: #050810;
+}
+.btn-start:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(110,231,247,.35); }
+.btn-stop {
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  color: var(--red);
+}
+.btn-stop:hover { background: rgba(248,113,113,.1); border-color: var(--red); }
+.btn-clear {
+  flex: 0 0 auto;
+  padding: 11px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  color: var(--text-dim);
+}
+.btn-clear:hover { color: var(--text); border-color: var(--border2); }
+
+/* ── Platform Cards ── */
+.platform-list { display: flex; flex-direction: column; gap: 10px; }
+.platform-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  cursor: pointer;
+  transition: all .2s;
+  position: relative;
+  overflow: hidden;
+}
+.platform-item::before {
+  content: '';
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--c, #fff);
+  border-radius: 0 4px 4px 0;
+}
+.platform-item:hover { border-color: var(--border2); transform: translateX(3px); }
+.platform-item.active-filter { background: rgba(255,255,255,.06); border-color: var(--border2); }
+.platform-icon { font-size: 1.2rem; }
+.platform-name {
+  flex: 1;
+  font-size: .82rem; font-weight: 500;
+}
+.platform-count {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .75rem; font-weight: 700;
+  color: var(--c, var(--text-dim));
+  background: rgba(255,255,255,.05);
+  padding: 3px 8px; border-radius: 100px;
+}
+.platform-status {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--text-dim);
+  flex-shrink: 0;
+}
+.platform-status.ok   { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.platform-status.err  { background: var(--red); }
+.platform-status.idle { background: var(--text-dim); }
+
+/* ── Stats ── */
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat-box {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 14px 12px;
+  text-align: center;
+}
+.stat-val {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.6rem; font-weight: 800;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.stat-label {
+  font-size: .68rem; color: var(--text-dim);
+  text-transform: uppercase; letter-spacing: 1px;
+  margin-top: 2px;
+}
+
+/* ══════════════════════════════════════════
+   MAIN CONTENT
+══════════════════════════════════════════ */
+main {
+  grid-area: main;
+  display: flex; flex-direction: column; gap: 16px;
+}
+
+/* ── Top bar ── */
+.main-topbar {
+  display: flex; align-items: center; gap: 12px;
+}
+.search-box {
+  flex: 1;
+  display: flex; align-items: center; gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 10px 16px;
+}
+.search-box i { color: var(--text-dim); }
+.search-box input {
+  flex: 1; background: none; border: none; outline: none;
+  color: var(--text); font-size: .88rem;
+  font-family: 'JetBrains Mono', monospace;
+}
+.search-box input::placeholder { color: var(--text-dim); }
+
+.view-toggle {
+  display: flex; gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 6px;
+}
+.view-btn {
+  width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 8px; cursor: pointer;
+  color: var(--text-dim);
+  transition: all .2s;
+}
+.view-btn.active, .view-btn:hover {
+  background: var(--surface2);
+  color: var(--accent);
+}
+
+/* ── Alerts Container ── */
+.alerts-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.alerts-wrap::-webkit-scrollbar { width: 4px; }
+.alerts-wrap::-webkit-scrollbar-track { background: transparent; }
+.alerts-wrap::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+/* Grid view */
+.alerts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+/* List view */
+.alerts-list { display: flex; flex-direction: column; gap: 8px; }
+
+/* ── Alert Card (grid) ── */
+.alert-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  overflow: hidden;
+  transition: all .25s;
+  animation: slideIn .3s ease;
+  cursor: pointer;
+  position: relative;
+}
+.alert-card::after {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--pc, var(--accent)), transparent);
+  opacity: 0; transition: opacity .3s;
+}
+.alert-card:hover { border-color: var(--border2); transform: translateY(-4px); box-shadow: var(--shadow); }
+.alert-card:hover::after { opacity: 1; }
+
+.alert-img {
+  width: 100%; height: 160px;
+  object-fit: cover;
+  background: var(--bg2);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-dim); font-size: 2rem;
+}
+.alert-img img { width: 100%; height: 100%; object-fit: cover; }
+.alert-body { padding: 14px; }
+.alert-platform-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 100px;
+  font-size: .68rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .5px;
+  margin-bottom: 8px;
+  background: color-mix(in srgb, var(--pc, var(--accent)) 15%, transparent);
+  color: var(--pc, var(--accent));
+  border: 1px solid color-mix(in srgb, var(--pc, var(--accent)) 30%, transparent);
+}
+.alert-title {
+  font-size: .88rem; font-weight: 500; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.alert-footer { display: flex; align-items: center; justify-content: space-between; }
+.alert-price {
+  font-family: 'Syne', sans-serif; font-size: 1rem; font-weight: 700;
+  color: var(--accent);
+}
+.alert-time {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .68rem; color: var(--text-dim);
+}
+.alert-kw {
+  font-size: .7rem; color: var(--text-dim);
+  display: flex; align-items: center; gap: 4px;
+  margin-top: 6px;
+}
+.alert-kw i { font-size: .6rem; }
+
+/* ── Alert Row (list) ── */
+.alert-row {
+  display: flex; align-items: center; gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 12px 16px;
+  transition: all .2s;
+  animation: slideIn .3s ease;
+  cursor: pointer;
+}
+.alert-row:hover { border-color: var(--border2); background: var(--surface2); }
+.alert-row-thumb {
+  width: 48px; height: 48px; border-radius: 10px;
+  background: var(--bg2);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.4rem; flex-shrink: 0; overflow: hidden;
+}
+.alert-row-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.alert-row-body { flex: 1; min-width: 0; }
+.alert-row-title {
+  font-size: .85rem; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.alert-row-meta {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 4px;
+}
+.alert-row-price {
+  font-family: 'Syne', sans-serif; font-size: .88rem; font-weight: 700;
+  color: var(--accent);
+}
+.alert-row-kw {
+  font-size: .72rem; color: var(--text-dim);
+  font-family: 'JetBrains Mono', monospace;
+}
+.alert-row-right {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ── Empty State ── */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; padding: 80px 20px;
+  color: var(--text-dim); text-align: center;
+}
+.empty-state i { font-size: 3rem; opacity: .3; }
+.empty-title { font-family: 'Syne', sans-serif; font-size: 1.1rem; font-weight: 700; opacity: .5; }
+.empty-sub { font-size: .82rem; opacity: .4; max-width: 260px; line-height: 1.6; }
+
+/* ══════════════════════════════════════════
+   TOAST
+══════════════════════════════════════════ */
+.toast-container {
+  position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+  display: flex; flex-direction: column; gap: 10px;
+  pointer-events: none;
+}
+.toast {
+  display: flex; align-items: flex-start; gap: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: var(--r);
+  padding: 14px 16px;
+  max-width: 320px;
+  box-shadow: var(--shadow);
+  animation: toastIn .3s ease;
+  pointer-events: all;
+  cursor: pointer;
+}
+.toast-platform { font-size: 1.2rem; }
+.toast-body { flex: 1; min-width: 0; }
+.toast-name {
+  font-size: .8rem; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.toast-meta { font-size: .72rem; color: var(--text-dim); margin-top: 2px; }
+.toast-price { font-family: 'Syne', sans-serif; font-size: .88rem; font-weight: 700; }
+@keyframes toastIn  { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes toastOut { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(100%); } }
+
+/* ══════════════════════════════════════════
+   ANIMATIONS
+══════════════════════════════════════════ */
+@keyframes slideIn { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ══════════════════════════════════════════
+   TICKER
+══════════════════════════════════════════ */
+.ticker-bar {
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  padding: 8px 0;
+  position: relative;
+}
+.ticker-inner {
+  display: flex; gap: 40px;
+  white-space: nowrap;
+  animation: ticker 30s linear infinite;
+}
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.ticker-item {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-family: 'JetBrains Mono', monospace; font-size: .75rem;
+  color: var(--text-dim);
+}
+.ticker-item span { color: var(--accent); }
+
+/* Scrollbar global */
+* { scrollbar-width: thin; scrollbar-color: var(--border2) transparent; }
+
+/* ══════════════════════════════════════════
+   RESPONSIVE
+══════════════════════════════════════════ */
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-areas: "header" "sidebar" "main";
+  }
+  aside { flex-direction: row; flex-wrap: wrap; }
+  aside .card { flex: 1 1 260px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── TICKER ── -->
+<div class="ticker-bar">
+  <div class="ticker-inner" id="tickerInner">
+    <span class="ticker-item"><i class="fa-solid fa-bolt"></i> Real-Time Monitor Active &nbsp;·&nbsp;</span>
+    <span class="ticker-item"><i class="fas fa-shopping-bag"></i> Mercari JP <span>LIVE</span></span>
+    <span class="ticker-item"><i class="fas fa-store"></i> Bunjang <span>LIVE</span></span>
+    <span class="ticker-item"><i class="fas fa-yen-sign"></i> PayPay Flea Market <span>LIVE</span></span>
+    <span class="ticker-item"><i class="fas fa-tshirt"></i> Fril / Rakuma <span>LIVE</span></span>
+    <span class="ticker-item"><i class="fas fa-gavel"></i> Yahoo! Auctions <span>LIVE</span></span>
+    <!-- duplicated for loop -->
+    <span class="ticker-item"><i class="fa-solid fa-bolt"></i> Real-Time Monitor Active &nbsp;·&nbsp;</span>
+    <span class="ticker-item"><i class="fas fa-shopping-bag"></i> Mercari JP <span>LIVE</span></span>
+    <span class="ticker-item"><i class="fas fa-store"></i> Bunjang <span>LIVE</span></span>
+    <span class="ticker-item"><i class="fas fa-yen-sign"></i> PayPay Flea Market <span>LIVE</span></span>
+    <span class="ticker-item"><i class="fas fa-tshirt"></i> Fril / Rakuma <span>LIVE</span></span>
+    <span class="ticker-item"><i class="fas fa-gavel"></i> Yahoo! Auctions <span>LIVE</span></span>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- ═══════════════ HEADER ═══════════════ -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon"><i class="fa-solid fa-bolt"></i></div>
+      <div>
+        <div class="logo-text">ListingRadar</div>
+        <div class="logo-sub">Multi-Platform Monitor</div>
+      </div>
+    </div>
+    <div class="live-badge">
+      <div class="live-dot" id="liveDot"></div>
+      <span id="liveLabel">OFFLINE</span>
+      &nbsp;·&nbsp;
+      <span id="alertCountBadge">0 alerts</span>
+    </div>
+  </header>
+
+  <!-- ═══════════════ SIDEBAR ═══════════════ -->
+  <aside>
+
+    <!-- Control Panel -->
+    <div class="card">
+      <div class="card-title"><i class="fa-solid fa-sliders"></i> Control Panel</div>
+
+      <textarea class="keyword-input" id="keywordsInput"
+        placeholder="Enter keywords (comma-separated)&#10;e.g. pokemon card, nintendo switch">pokemon card, nintendo switch</textarea>
+
+      <div class="interval-row">
+        <span class="interval-label"><i class="fa-solid fa-stopwatch"></i> Interval</span>
+        <input type="range" id="intervalSlider" min="1" max="30" value="3"
+               oninput="document.getElementById('intervalVal').textContent=this.value+'s'"/>
+        <span class="interval-val" id="intervalVal">3s</span>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-start" id="btnStart" onclick="startMonitor()">
+          <i class="fa-solid fa-play"></i> Start
+        </button>
+        <button class="btn btn-stop" id="btnStop" onclick="stopMonitor()">
+          <i class="fa-solid fa-stop"></i> Stop
+        </button>
+        <button class="btn btn-clear" onclick="clearAlerts()" title="Clear all alerts">
+          <i class="fa-solid fa-trash-can"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Platforms -->
+    <div class="card">
+      <div class="card-title"><i class="fa-solid fa-tower-broadcast"></i> Platforms</div>
+      <div class="platform-list">
+        <div class="platform-item active-filter" style="--c:var(--accent)"
+             onclick="filterPlatform('all',this)">
+          <span class="platform-icon"><i class="fas fa-globe"></i></span>
+          <span class="platform-name">All Platforms</span>
+          <span class="platform-count" id="cnt-all">0</span>
+          <span class="platform-status ok" id="ps-all"></span>
+        </div>
+        <div class="platform-item" style="--c:var(--mercari)"
+             onclick="filterPlatform('mercari',this)">
+          <span class="platform-icon"><i class="fas fa-shopping-bag"></i></span>
+          <span class="platform-name">Mercari JP</span>
+          <span class="platform-count" id="cnt-mercari">0</span>
+          <span class="platform-status idle" id="ps-mercari"></span>
+        </div>
+        <div class="platform-item" style="--c:var(--bunjang)"
+             onclick="filterPlatform('bunjang',this)">
+          <span class="platform-icon"><i class="fas fa-store"></i></span>
+          <span class="platform-name">Bunjang</span>
+          <span class="platform-count" id="cnt-bunjang">0</span>
+          <span class="platform-status idle" id="ps-bunjang"></span>
+        </div>
+        <div class="platform-item" style="--c:var(--paypay)"
+             onclick="filterPlatform('paypay',this)">
+          <span class="platform-icon"><i class="fas fa-yen-sign"></i></span>
+          <span class="platform-name">PayPay Flea Market</span>
+          <span class="platform-count" id="cnt-paypay">0</span>
+          <span class="platform-status idle" id="ps-paypay"></span>
+        </div>
+        <div class="platform-item" style="--c:var(--fril)"
+             onclick="filterPlatform('fril',this)">
+          <span class="platform-icon"><i class="fas fa-tshirt"></i></span>
+          <span class="platform-name">Fril (Rakuma)</span>
+          <span class="platform-count" id="cnt-fril">0</span>
+          <span class="platform-status idle" id="ps-fril"></span>
+        </div>
+        <div class="platform-item" style="--c:var(--yahoo)"
+             onclick="filterPlatform('yahoo_auctions',this)">
+          <span class="platform-icon"><i class="fas fa-gavel"></i></span>
+          <span class="platform-name">Yahoo! Auctions JP</span>
+          <span class="platform-count" id="cnt-yahoo_auctions">0</span>
+          <span class="platform-status idle" id="ps-yahoo_auctions"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="card">
+      <div class="card-title"><i class="fa-solid fa-chart-line"></i> Statistics</div>
+      <div class="stat-grid">
+        <div class="stat-box">
+          <div class="stat-val" id="statTotal">0</div>
+          <div class="stat-label">Total Alerts</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="statSession">0</div>
+          <div class="stat-label">This Session</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="statPerMin">—</div>
+          <div class="stat-label">Per Minute</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="statUptime">—</div>
+          <div class="stat-label">Uptime</div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ═══════════════ MAIN ═══════════════ -->
+  <main>
+    <div class="main-topbar">
+      <div class="search-box">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="filterInput" placeholder="Filter by title…"
+               oninput="applyFilter()"/>
+      </div>
+      <div class="view-toggle">
+        <div class="view-btn active" id="btnGrid" onclick="setView('grid')" title="Grid view">
+          <i class="fa-solid fa-grip"></i>
+        </div>
+        <div class="view-btn" id="btnList" onclick="setView('list')" title="List view">
+          <i class="fa-solid fa-list"></i>
+        </div>
+      </div>
+    </div>
+
+    <div class="alerts-wrap">
+      <div class="alerts-grid" id="alertsContainer">
+        <div class="empty-state" style="grid-column:1/-1">
+          <i class="fa-solid fa-satellite-dish"></i>
+          <div class="empty-title">No alerts yet</div>
+          <div class="empty-sub">Enter your keywords and press Start to begin monitoring all five platforms in real-time.</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+</div>
+
+<!-- ── TOAST CONTAINER ── -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ══════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════ -->
+<script>
+/* ── State ── */
+const PLATFORM_COLORS = {
+  mercari:        'var(--mercari)',
+  bunjang:        'var(--bunjang)',
+  paypay:         'var(--paypay)',
+  fril:           'var(--fril)',
+  yahoo_auctions: 'var(--yahoo)',
+};
+const PLATFORM_ICONS = {
+  mercari:'<i class="fas fa-shopping-bag"></i>', 
+  bunjang:'<i class="fas fa-store"></i>', 
+  paypay:'<i class="fas fa-yen-sign"></i>', 
+  fril:'<i class="fas fa-tshirt"></i>', 
+  yahoo_auctions:'<i class="fas fa-gavel"></i>',
+};
+const PLATFORM_NAMES = {
+  mercari:'Mercari JP', bunjang:'Bunjang', paypay:'PayPay Flea',
+  fril:'Fril', yahoo_auctions:'Yahoo! Auctions',
+};
+
+let currentFilter  = 'all';
+let currentView    = 'grid';
+let filterText     = '';
+let allAlerts      = [];
+let sessionCount   = 0;
+let startTime      = null;
+let uptimeInterval = null;
+let evtSource      = null;
+let socket         = null;
+let useWebSocket   = true; // Prefer WebSocket for faster real-time updates
+let platformCounts = { all:0, mercari:0, bunjang:0, paypay:0, fril:0, yahoo_auctions:0 };
+let perMinData     = [];
+
+/* ── Helpers ── */
+function platformColor(p)  { return PLATFORM_COLORS[p] || 'var(--accent)'; }
+function platformIcon(p)   { 
+  const iconMap = {
+    mercari: '<i class="fas fa-shopping-bag"></i>',
+    bunjang: '<i class="fas fa-store"></i>',
+    paypay: '<i class="fas fa-yen-sign"></i>',
+    fril: '<i class="fas fa-tshirt"></i>',
+    yahoo_auctions: '<i class="fas fa-gavel"></i>'
+  };
+  return iconMap[p] || '<i class="fas fa-question"></i>';
+}
+function platformName(p)   { return PLATFORM_NAMES[p]  || p; }
+
+function imgOrIcon(item) {
+  if (item.image) {
+    return `<img src="${item.image}" loading="lazy" onerror="this.parentNode.innerHTML='${platformIcon(item.platform)}'"/>`;
+  }
+  return platformIcon(item.platform);
+}
+
+function buildCard(item) {
+  const col = platformColor(item.platform);
+  const card = document.createElement('div');
+  card.className = 'alert-card';
+  card.style.cssText = `--pc:${col}`;
+  card.onclick = () => window.open(item.url, '_blank');
+  card.innerHTML = `
+    <div class="alert-img">${imgOrIcon(item)}</div>
+    <div class="alert-body">
+      <div class="alert-platform-badge" style="--pc:${col}">
+        ${platformIcon(item.platform)} ${platformName(item.platform)}
+      </div>
+      <div class="alert-title">${escHtml(item.title)}</div>
+      <div class="alert-footer">
+        <div class="alert-price">${escHtml(item.price)}</div>
+        <div class="alert-time">${item.time}</div>
+      </div>
+      <div class="alert-kw"><i class="fa-solid fa-tag"></i>${escHtml(item.keyword)}</div>
+    </div>`;
+  return card;
+}
+
+function buildRow(item) {
+  const col = platformColor(item.platform);
+  const row = document.createElement('div');
+  row.className = 'alert-row';
+  row.onclick = () => window.open(item.url, '_blank');
+  row.innerHTML = `
+    <div class="alert-row-thumb">${imgOrIcon(item)}</div>
+    <div class="alert-row-body">
+      <div class="alert-row-title">${escHtml(item.title)}</div>
+      <div class="alert-row-meta">
+        <span class="alert-row-price">${escHtml(item.price)}</span>
+        <span class="alert-row-kw">#${escHtml(item.keyword)}</span>
+      </div>
+    </div>
+    <div class="alert-row-right">
+      <div class="alert-platform-badge" style="--pc:${col}">
+        ${platformIcon(item.platform)} ${platformName(item.platform)}
+      </div>
+      <div class="alert-time">${item.time}</div>
+    </div>`;
+  return row;
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+/* ── Render ── */
+function renderAlerts() {
+  const container = document.getElementById('alertsContainer');
+  container.className = currentView === 'grid' ? 'alerts-grid' : 'alerts-list';
+
+  const filtered = allAlerts.filter(a => {
+    const matchPlatform = currentFilter === 'all' || a.platform === currentFilter;
+    const matchText     = !filterText || a.title.toLowerCase().includes(filterText);
+    return matchPlatform && matchText;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = `
+      <div class="empty-state" style="${currentView==='grid'?'grid-column:1/-1':''}">
+        <i class="fa-solid fa-satellite-dish"></i>
+        <div class="empty-title">No alerts yet</div>
+        <div class="empty-sub">Enter your keywords and press Start to begin monitoring.</div>
+      </div>`;
+    return;
+  }
+  container.innerHTML = '';
+  filtered.forEach(item => {
+    container.appendChild(currentView === 'grid' ? buildCard(item) : buildRow(item));
+  });
+}
+
+function prependAlert(item) {
+  allAlerts.unshift(item);
+  if (allAlerts.length > 200) allAlerts.pop();
+
+  // update counts
+  platformCounts.all++;
+  platformCounts[item.platform] = (platformCounts[item.platform] || 0) + 1;
+  sessionCount++;
+  perMinData.push(Date.now());
+
+  // re-render efficiently: only prepend if visible
+  const matches = (currentFilter === 'all' || item.platform === currentFilter)
+    && (!filterText || item.title.toLowerCase().includes(filterText));
+
+  const container = document.getElementById('alertsContainer');
+  // remove empty state if present
+  const empty = container.querySelector('.empty-state');
+  if (empty) { container.innerHTML = ''; container.className = currentView === 'grid' ? 'alerts-grid' : 'alerts-list'; }
+
+  if (matches) {
+    const el = currentView === 'grid' ? buildCard(item) : buildRow(item);
+    container.insertBefore(el, container.firstChild);
+    // cap DOM nodes
+    while (container.children.length > 100) container.removeChild(container.lastChild);
+  }
+
+  updateCounts();
+  showToast(item);
+}
+
+/* ── Update UI counts ── */
+function updateCounts() {
+  document.getElementById('cnt-all').textContent = platformCounts.all;
+  ['mercari','bunjang','paypay','fril','yahoo_auctions'].forEach(p => {
+    const el = document.getElementById(`cnt-${p}`);
+    if (el) el.textContent = platformCounts[p] || 0;
+  });
+  document.getElementById('alertCountBadge').textContent = `${platformCounts.all} alerts`;
+  document.getElementById('statTotal').textContent   = allAlerts.length;
+  document.getElementById('statSession').textContent = sessionCount;
+
+  // per-minute rate
+  const now = Date.now(); const min = 60000;
+  perMinData = perMinData.filter(t => now - t < min);
+  document.getElementById('statPerMin').textContent = perMinData.length;
+}
+
+function updateUptime() {
+  if (!startTime) { document.getElementById('statUptime').textContent = '—'; return; }
+  const s = Math.floor((Date.now() - startTime) / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s%3600)/60), sec = s%60;
+  document.getElementById('statUptime').textContent =
+    h ? `${h}h${String(m).padStart(2,'0')}m` : `${m}m${String(sec).padStart(2,'0')}s`;
+}
+
+/* ── Toast ── */
+const MAX_TOASTS = 4;
+function showToast(item) {
+  const col = platformColor(item.platform);
+  const tc  = document.getElementById('toastContainer');
+  if (tc.children.length >= MAX_TOASTS) tc.removeChild(tc.firstChild);
+
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.style.borderLeftColor = col;
+  t.innerHTML = `
+    <div class="toast-platform">${platformIcon(item.platform)}</div>
+    <div class="toast-body">
+      <div class="toast-name">${escHtml(item.title)}</div>
+      <div class="toast-meta">${platformName(item.platform)} · ${item.time}</div>
+      <div class="toast-price" style="color:${col}">${escHtml(item.price)}</div>
+    </div>`;
+  t.onclick = () => { window.open(item.url,'_blank'); t.remove(); };
+  tc.appendChild(t);
+  setTimeout(() => { t.style.animation='toastOut .3s ease forwards'; setTimeout(()=>t.remove(),300); }, 5000);
+}
+
+/* ── Real-time Connection Management ── */
+function connectRealtime() {
+  // Prefer WebSocket for faster updates
+  if (useWebSocket && typeof io !== 'undefined') {
+    connectWebSocket();
+  } else {
+    connectSSE();
+  }
+}
+
+function connectWebSocket() {
+  try {
+    socket = io({
+      transports: ['websocket', 'polling'],
+      upgrade: true,
+      rememberUpgrade: true
+    });
+    
+    socket.on('connect', () => {
+      console.log('WebSocket connected');
+      updateLiveStatus(true);
+      socket.emit('subscribe_alerts');
+    });
+    
+    socket.on('disconnect', () => {
+      console.log('WebSocket disconnected');
+      updateLiveStatus(false);
+    });
+    
+    socket.on('new_alert', (data) => {
+      console.log('Received new_alert:', data);
+      // Don't filter out real data - only filter system messages
+      if (!data.type || (data.type !== 'connected' && data.type !== 'ping')) {
+        prependAlert(data);
+      }
+    });
+    
+    socket.on('status', (data) => {
+      console.log('WebSocket status:', data);
+    });
+    
+    socket.on('status_update', (data) => {
+      updatePlatformStats(data.stats);
+      updateLiveStatus(data.active);
+    });
+    
+    socket.on('connect_error', (error) => {
+      console.error('WebSocket connection error:', error);
+      // Fallback to SSE if WebSocket fails
+      useWebSocket = false;
+      connectSSE();
+    });
+  } catch (error) {
+    console.error('WebSocket initialization failed:', error);
+    useWebSocket = false;
+    connectSSE();
+  }
+}
+
+function connectSSE() {
+  if (evtSource) { evtSource.close(); evtSource = null; }
+  evtSource = new EventSource('/stream');
+  evtSource.onmessage = e => {
+    const data = JSON.parse(e.data);
+    console.log('SSE received:', data);
+    // Don't filter out real data
+    if (!data.type || (data.type !== 'connected' && data.type !== 'ping')) {
+      prependAlert(data);
+    }
+  };
+  evtSource.onerror = () => {
+    console.error('SSE connection error');
+    updateLiveStatus(false);
+    // Retry connection after delay
+    setTimeout(() => {
+      if (!socket || !socket.connected) {
+        connectSSE();
+      }
+    }, 5000);
+  };
+  evtSource.onopen = () => {
+    updateLiveStatus(true);
+  };
+}
+
+function disconnectRealtime() {
+  if (socket) {
+    socket.disconnect();
+    socket = null;
+  }
+  if (evtSource) {
+    evtSource.close();
+    evtSource = null;
+  }
+  updateLiveStatus(false);
+}
+
+function updateLiveStatus(active) {
+  const dot = document.getElementById('liveDot');
+  const label = document.getElementById('liveLabel');
+  if (active) {
+    dot.classList.add('pulsing');
+    label.textContent = 'LIVE';
+  } else {
+    dot.classList.remove('pulsing');
+    label.textContent = 'OFFLINE';
+  }
+}
+
+function updatePlatformStats(stats) {
+  Object.keys(stats).forEach(platform => {
+    const statusEl = document.getElementById(`ps-${platform}`);
+    const countEl = document.getElementById(`cnt-${platform}`);
+    if (statusEl && stats[platform].status) {
+      statusEl.className = `platform-status ${stats[platform].status}`;
+    }
+    if (countEl && stats[platform].count !== undefined) {
+      countEl.textContent = stats[platform].count;
+    }
+  });
+}
+
+/* ── Platform Status ── */
+function pollStatus() {
+  fetch('/api/status').then(r=>r.json()).then(data => {
+    const active = data.active;
+    const dot    = document.getElementById('liveDot');
+    dot.className = active ? 'live-dot pulsing' : 'live-dot';
+    document.getElementById('liveLabel').textContent = active ? 'LIVE' : 'OFFLINE';
+
+    const stats = data.stats || {};
+    Object.entries(stats).forEach(([p, info]) => {
+      const ps = document.getElementById(`ps-${p}`);
+      if (!ps) return;
+      ps.className = 'platform-status ' + (
+        info.status === 'active' ? 'ok' :
+        info.status === 'error'  ? 'err' : 'idle'
+      );
+    });
+    updateCounts();
+  }).catch(()=>{});
+}
+
+/* ── Controls ── */
+async function startMonitor() {
+  const keywords = document.getElementById('keywordsInput').value.trim();
+  const interval = parseInt(document.getElementById('intervalSlider').value);
+  if (!keywords) { alert('Please enter at least one keyword.'); return; }
+
+  const res = await fetch('/api/start', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ keywords, interval }),
+  });
+  const data = await res.json();
+  if (data.status === 'started' || data.status === 'already_running') {
+    startTime = Date.now();
+    if (!uptimeInterval) uptimeInterval = setInterval(updateUptime, 1000);
+    document.getElementById('liveDot').className = 'live-dot pulsing';
+    document.getElementById('liveLabel').textContent = 'LIVE';
+  }
+}
+
+async function stopMonitor() {
+  await fetch('/api/stop', { method:'POST' });
+  clearInterval(uptimeInterval); uptimeInterval = null; startTime = null;
+  document.getElementById('liveDot').className = 'live-dot';
+  document.getElementById('liveLabel').textContent = 'OFFLINE';
+  document.getElementById('statUptime').textContent = '—';
+  ['mercari','bunjang','paypay','fril','yahoo_auctions'].forEach(p => {
+    const el = document.getElementById(`ps-${p}`);
+    if (el) el.className = 'platform-status idle';
+  });
+}
+
+async function clearAlerts() {
+  await fetch('/api/alerts/clear', {method:'POST'});
+  allAlerts = [];
+  sessionCount = 0;
+  perMinData = [];
+  Object.keys(platformCounts).forEach(k => platformCounts[k] = 0);
+  updateCounts();
+  renderAlerts();
+}
+
+function filterPlatform(platform, el) {
+  currentFilter = platform;
+  document.querySelectorAll('.platform-item').forEach(i => i.classList.remove('active-filter'));
+  el.classList.add('active-filter');
+  renderAlerts();
+}
+
+function setView(v) {
+  currentView = v;
+  document.getElementById('btnGrid').classList.toggle('active', v==='grid');
+  document.getElementById('btnList').classList.toggle('active', v==='list');
+  renderAlerts();
+}
+
+function applyFilter() {
+  filterText = document.getElementById('filterInput').value.toLowerCase().trim();
+  renderAlerts();
+}
+
+/* ── Init ── */
+document.addEventListener('DOMContentLoaded', () => {
+  connectRealtime();
+  pollStatus();
+  setInterval(pollStatus, 5000);
+});
+</script>
+</body>
+</html>
